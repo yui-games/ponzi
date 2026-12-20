@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>持ち時間タイマー（ボードゲーム用）</title>
+<!--
+  実物のボードゲームを遊ぶとき用の持ち時間タイマー（2026-12-20）。
+  ・この1ファイルだけで動く。サーバーとのやりとりなし。状態はこの端末の localStorage にだけ保存。
+  ・モード：bank＝1人ずつの持ち時間（対局時計の形）／ move＝1手ごとの制限時間
+-->
+<style>
+:root{--bg:#0d1526;--bg2:#16213a;--line:#2b3b5e;--gold:#e8c66a;--txt:#eef2fa;--dim:#9aa9c7;--red:#ff6b6b;--green:#4fd18b}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:"Yu Gothic UI","Hiragino Sans",Meiryo,sans-serif;background:var(--bg);color:var(--txt);touch-action:manipulation;-webkit-text-size-adjust:100%}
+button{font-family:inherit;font-weight:bold;border:none;border-radius:12px;cursor:pointer;padding:10px 16px;font-size:16px;color:#fff;background:#27406e;box-shadow:0 3px 0 rgba(0,0,0,.4)}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.4)}
+button.gold{background:var(--gold);color:#2a1f05}
+button.ghost{background:rgba(255,255,255,.1);box-shadow:none}
+button.sm{padding:7px 12px;font-size:14px;border-radius:10px}
+button:disabled{opacity:.35}
+input{font-family:inherit;font-size:17px;font-weight:bold;color:var(--txt);background:rgba(255,255,255,.1);border:2px solid var(--line);border-radius:10px;padding:8px 10px}
+.hidden{display:none!important}
+
+/* ===== 設定の画面 ===== */
+#setup{max-width:640px;margin:0 auto;padding:16px 14px calc(30px + env(safe-area-inset-bottom))}
+h1{font-size:24px;color:var(--gold);text-align:center;margin:6px 0 2px}
+.lead{font-size:13.5px;color:var(--dim);text-align:center;line-height:1.6;margin-bottom:12px}
+.card{background:var(--bg2);border:2px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+h2{font-size:17px;color:var(--gold);margin-bottom:8px}
+.hint{font-size:13px;color:var(--dim);line-height:1.6;margin-top:6px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modes button{padding:12px 6px;background:rgba(255,255,255,.08);box-shadow:none;border:2px solid transparent;line-height:1.4}
+.modes button small{display:block;font-size:12px;font-weight:normal;color:var(--dim)}
+.modes button.sel{border-color:var(--gold);background:rgba(232,198,106,.16);color:var(--gold)}
+.rowf{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.step{display:flex;align-items:center;gap:8px}
+.step b{font-size:24px;min-width:74px;text-align:center;font-variant-numeric:tabular-nums}
+.step button{width:46px;height:46px;padding:0;font-size:22px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips button{background:rgba(255,255,255,.08);box-shadow:none;padding:7px 12px;font-size:14px}
+#names{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#names input{width:100%}
+label.ck{display:flex;align-items:center;gap:8px;font-weight:bold;font-size:15px;margin-top:8px}
+label.ck input{width:22px;height:22px}
+#bStart{width:100%;font-size:20px;padding:14px;margin-top:4px}
+.foot{font-size:12.5px;color:var(--dim);text-align:center;margin-top:14px}
+.foot a{color:var(--dim)}
+
+/* ===== 計っている画面 ===== */
+#run{height:100%;display:flex;flex-direction:column}
+#top{display:flex;gap:6px;padding:8px 10px;align-items:center;background:#0a101d;border-bottom:2px solid var(--line)}
+#top .info{flex:1;font-size:13px;color:var(--dim);font-weight:bold;line-height:1.3}
+#tap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px;cursor:pointer;user-select:none;-webkit-user-select:none;background:radial-gradient(900px 500px at 50% 30%,#1d2c4f,var(--bg));min-height:0}
+#tap.paused{opacity:.6}
+#tap.warn{background:radial-gradient(900px 500px at 50% 30%,#5a2a16,var(--bg))}
+#tap.over{background:radial-gradient(900px 500px at 50% 30%,#6b1420,var(--bg))}
+#who{font-size:clamp(26px,7vw,54px);font-weight:900;color:var(--gold);line-height:1.2;word-break:break-all}
+#clock{font-size:clamp(72px,24vw,220px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+#tap.over #clock{color:var(--red)}
+#sub{font-size:clamp(14px,3.6vw,22px);color:var(--dim);font-weight:bold;margin-top:4px;min-height:1.4em}
+#tapHint{font-size:clamp(15px,3.6vw,22px);font-weight:bold;margin-top:14px;background:rgba(255,255,255,.12);border-radius:99px;padding:8px 22px}
+#list{display:flex;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));overflow-x:auto;background:#0a101d;border-top:2px solid var(--line)}
+.pl{flex:1 0 84px;background:var(--bg2);border:2px solid var(--line);border-radius:10px;padding:5px 6px;text-align:center;min-width:84px}
+.pl.cur{border-color:var(--gold);background:rgba(232,198,106,.16)}
+.pl.out .t{color:var(--red)}
+.pl .n{font-size:13px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .t{font-size:18px;font-weight:900;font-variant-numeric:tabular-nums}
+.pl .c{font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+
+<!-- ===== 設定 ===== -->
+<div id="setup">
+  <h1>⏱ 持ち時間タイマー</h1>
+  <div class="lead">実物のボードゲーム用。真ん中に置いて、自分の番が終わったら画面をタップ。</div>
+
+  <div class="card">
+    <h2>はかり方</h2>
+    <div class="modes">
+      <button id="mBank" onclick="setMode('bank')">1人ずつの持ち時間<small>自分の番のあいだだけ減る</small></button>
+      <button id="mMove" onclick="setMode('move')">1手ごとの制限時間<small>毎回おなじ秒数から</small></button>
+    </div>
+    <div class="hint" id="modeHint"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="tTitle"></h2>
+    <div class="step"><button onclick="tAdj(-1)">−</button><b id="tVal"></b><button onclick="tAdj(1)">＋</button></div>
+    <div class="chips" id="tChips"></div>
+    <div id="incBox">
+      <h2 style="margin-top:14px">1手ごとに足す時間</h2>
+      <div class="step"><button onclick="incAdj(-5)">−</button><b id="incVal"></b><button onclick="incAdj(5)">＋</button></div>
+      <div class="hint">番を終えるたびに、その人の持ち時間にこの秒数を足します。0秒なら足しません。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>人数と名前（番が回る順に）</h2>
+    <div class="step" style="margin-bottom:10px"><button onclick="nAdj(-1)">−</button><b id="nVal"></b><button onclick="nAdj(1)">＋</button></div>
+    <div id="names"></div>
+    <div class="hint">協力ゲームで「全員あわせて○分」にしたいときは、人数を1人にします。</div>
+    <label class="ck"><input type="checkbox" id="sndOn" onchange="S.snd=this.checked;save()">合図の音を鳴らす</label>
+  </div>
+
+  <button class="gold" id="bStart" onclick="start()">▶ はじめる</button>
+  <button class="ghost" id="bResume" style="width:100%;margin-top:8px" onclick="resume()">つづきから再開する</button>
+  <div class="foot"><a href="../">🎲 ゲーム一覧へ</a></div>
+</div>
+
+<!-- ===== 計っている画面 ===== -->
+<div id="run" class="hidden">
+  <div id="top">
+    <div class="info" id="info"></div>
+    <button class="sm" id="bPause" onclick="pauseToggle()">⏸ 止める</button>
+    <button class="ghost sm" id="bUndo" onclick="undo()">↩ 1つ戻す</button>
+    <button class="ghost sm" onclick="toSetup()">⚙ 設定</button>
+  </div>
+  <div id="tap" onclick="tapNext()">
+    <div id="who"></div>
+    <div id="clock"></div>
+    <div id="sub"></div>
+    <div id="tapHint"></div>
+  </div>
+  <div id="list"></div>
+</div>
+
+<script>
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var LSK='boardgame_timer_v1';
+var BANK_STEPS=[1,2,3,5,8,10,15,20,30,45,60];            /* 分 */
+var MOVE_STEPS=[10,15,20,30,45,60,90,120,180,300];       /* 秒 */
+
+/* 設定＋進行。時間はすべてミリ秒。
+   bank[i]＝残り持ち時間（bankモード）／ used[i]＝使った合計 ／ turns[i]＝番の回数
+   cur＝いまの人 ／ turnMs＝この番でたった時間（止めている間の分。動いているときは startAt からの差を足す） */
+var S={mode:'bank',bankMin:10,inc:0,moveSec:30,n:4,names:['A','B','C','D'],snd:true,
+       live:false,running:false,cur:0,startAt:0,turnMs:0,bank:[],used:[],turns:[],hist:[]};
+try{var sv=JSON.parse(localStorage.getItem(LSK)||'null');if(sv&&typeof sv==='object'){for(var k in sv)S[k]=sv[k];}}catch(e){}
+function save(){try{localStorage.setItem(LSK,JSON.stringify(S));}catch(e){}}
+
+/* ---------- 時間の表示 ---------- */
+function fmt(ms){
+  var neg=ms<0, s=neg?Math.floor(-ms/1000):Math.ceil(ms/1000), m=Math.floor(s/60), x=s%60;
+  return (neg?'+':'')+m+':'+(x<10?'0':'')+x;
+}
+function fmtUsed(ms){var s=Math.floor(ms/1000),m=Math.floor(s/60),x=s%60;return m+':'+(x<10?'0':'')+x;}
+
+/* ---------- 音・画面を消さない ---------- */
+var actx=null,wake=null;
+function beep(f,d,delay){
+  if(!S.snd)return;
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==='suspended')actx.resume();
+    var o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+(delay||0);
+    o.frequency.value=f;o.connect(g);g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.35,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.start(t);o.stop(t+d+0.05);
+  }catch(e){}
+}
+function reqWake(){try{if(navigator.wakeLock&&S.running&&document.visibilityState==='visible')navigator.wakeLock.request('screen').then(function(w){wake=w;}).catch(function(){});}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')reqWake();});
+
+/* ============================================================
+   設定の画面
+   ============================================================ */
+function setMode(m){S.mode=m;save();renderSetup();}
+function near(arr,v,d){
+  var i=arr.indexOf(v);
+  if(i<0){i=0;for(var j=0;j<arr.length;j++)if(arr[j]<=v)i=j;if(d<0&&arr[i]<v)i++;}
+  return arr[Math.max(0,Math.min(arr.length-1,i+d))];
+}
+function tAdj(d){if(S.mode==='bank')S.bankMin=near(BANK_STEPS,S.bankMin,d);else S.moveSec=near(MOVE_STEPS,S.moveSec,d);save();renderSetup();}
+function tSet(v){if(S.mode==='bank')S.bankMin=v;else S.moveSec=v;save();renderSetup();}
+function incAdj(d){S.inc=Math.max(0,Math.min(60,S.inc+d));save();renderSetup();}
+function nAdj(d){S.n=Math.max(1,Math.min(8,S.n+d));fixNames();save();renderSetup();}
+function fixNames(){while(S.names.length<S.n)S.names.push('ABCDEFGH'[S.names.length]);}
+function nameSet(i,v){S.names[i]=v.slice(0,8);save();}
+function secLabel(s){return s>=60?(s%60?Math.floor(s/60)+'分'+(s%60)+'秒':(s/60)+'分'):s+'秒';}
+function renderSetup(){
+  fixNames();
+  var bank=S.mode==='bank';
+  $('mBank').classList.toggle('sel',bank);$('mMove').classList.toggle('sel',!bank);
+  $('modeHint').textContent=bank
+    ?'各自に同じ持ち時間を配ります。自分の番のあいだだけ減り、0になると音が鳴ります（そのあとは超えた時間を赤で数えます）。'
+    :'だれの番でも、毎回おなじ秒数から数えます。0になると音が鳴ります。使った時間の合計も1人ずつ出ます。';
+  $('tTitle').textContent=bank?'1人の持ち時間':'1手の制限時間';
+  $('tVal').textContent=bank?S.bankMin+'分':secLabel(S.moveSec);
+  var arr=bank?[3,5,10,15,20,30]:[15,30,45,60,90,120];
+  $('tChips').innerHTML=arr.map(function(v){return '<button onclick="tSet('+v+')">'+(bank?v+'分':secLabel(v))+'</button>';}).join('');
+  $('incBox').classList.toggle('hidden',!bank);
+  $('incVal').textContent=S.inc+'秒';
+  $('nVal').textContent=S.n+'人';
+  var h='';for(var i=0;i<S.n;i++)h+='<input value="'+esc(S.names[i])+'" maxlength="8" oninput="nameSet('+i+',this.value)" aria-label="'+(i+1)+'人目の名前">';
+  $('names').innerHTML=h;
+  $('sndOn').checked=!!S.snd;
+  $('bResume').classList.toggle('hidden',!S.live);
+}
+
+/* ============================================================
+   進行
+   ============================================================ */
+function limitMs(){return S.mode==='bank'?S.bankMin*60000:S.moveSec*1000;}
+function turnNow(){return S.turnMs+(S.running?Date.now()-S.startAt:0);}
+/* いまの人の残り（マイナス＝超過） */
+function remainNow(){return S.mode==='bank'?S.bank[S.cur]-turnNow():limitMs()-turnNow();}
+var warned=false,expired=false;
+
+function start(){
+  S.bank=[];S.used=[];S.turns=[];S.hist=[];
+  for(var i=0;i<S.n;i++){S.bank.push(S.bankMin*60000);S.used.push(0);S.turns.push(0);}
+  S.cur=0;S.turnMs=0;S.live=true;S.running=false;S.startAt=0;warned=false;expired=false;
+  save();show(true);beep(660,.12);
+}
+function resume(){if(!S.live)return;warned=remainNow()<=10000;expired=remainNow()<=0;show(true);}
+function toSetup(){if(S.running)pauseToggle();show(false);renderSetup();}
+function show(run){$('setup').classList.toggle('hidden',run);$('run').classList.toggle('hidden',!run);if(run){renderList();tick();}}
+function pauseToggle(){
+  if(S.running){S.turnMs=turnNow();S.running=false;try{if(wake)wake.release();}catch(e){}}
+  else{S.startAt=Date.now();S.running=true;reqWake();}
+  save();tick();
+}
+/* 番を終える（＝次の人へ）。止まっているときのタップは「動かす」だけ */
+function tapNext(){
+  if(!S.running){pauseToggle();beep(880,.1);return;}
+  var t=turnNow(),i=S.cur;
+  S.hist.push({cur:i,bank:S.bank[i],used:S.used[i],turns:S.turns[i],turnMs:t});
+  if(S.hist.length>30)S.hist.shift();
+  S.used[i]+=t;S.turns[i]++;
+  if(S.mode==='bank')S.bank[i]=S.bank[i]-t+S.inc*1000;
+  S.cur=(i+1)%S.n;S.turnMs=0;S.startAt=Date.now();warned=false;expired=false;
+  /* 持ち時間がもう無い人の番になったら、すぐ分かるように */
+  if(remainNow()<=0){expired=true;beep(330,.5);}else beep(880,.1);
+  save();renderList();tick();
+}
+/* まちがえてタップしたとき：前の人の番に戻す（時間も戻す。戻したあとは止めた状態） */
+function undo(){
+  var h=S.hist.pop();if(!h)return;
+  S.cur=h.cur;S.bank[h.cur]=h.bank;S.used[h.cur]=h.used;S.turns[h.cur]=h.turns;
+  S.turnMs=h.turnMs;S.running=false;warned=remainNow()<=10000;expired=remainNow()<=0;
+  save();renderList();tick();
+}
+function renderList(){
+  var h='';
+  for(var i=0;i<S.n;i++){
+    var t=S.mode==='bank'?fmt(S.bank[i]):fmtUsed(S.used[i]);
+    h+='<div class="pl'+(i===S.cur?' cur':'')+(S.mode==='bank'&&S.bank[i]<=0?' out':'')+'" id="pl'+i+'"><div class="n">'+esc(S.names[i]||('P'+(i+1)))+'</div><div class="t" id="plt'+i+'">'+t+'</div><div class="c">'+(S.mode==='bank'?'のこり':'使った合計')+'・'+S.turns[i]+'回</div></div>';
+  }
+  $('list').innerHTML=h;
+  var c=$('pl'+S.cur);if(c&&c.scrollIntoView)c.scrollIntoView({block:'nearest',inline:'center'});
+}
+function tick(){
+  if(!S.live||$('run').classList.contains('hidden'))return;
+  var r=remainNow(),tp=$('tap');
+  $('who').textContent=(S.names[S.cur]||('P'+(S.cur+1)))+(S.n>1?' の番':'');
+  $('clock').textContent=fmt(r);
+  tp.classList.toggle('paused',!S.running);
+  tp.classList.toggle('warn',r>0&&r<=10000);
+  tp.classList.toggle('over',r<=0);
+  $('sub').textContent=r<=0?'時間切れ（超えた時間を数えています）':(S.mode==='bank'?'この番で '+fmtUsed(turnNow()):'');
+  $('tapHint').textContent=!S.running?(S.hist.length||S.turnMs>0?'▶ タップで再開':'▶ タップでスタート'):(S.n>1?'番が終わったらタップ → '+(S.names[(S.cur+1)%S.n]||''):'番が終わったらタップ');
+  $('bPause').textContent=S.running?'⏸ 止める':'▶ 動かす';
+  $('bUndo').disabled=!S.hist.length;
+  $('info').textContent=S.mode==='bank'?('持ち時間 '+S.bankMin+'分'+(S.inc?'＋1手'+S.inc+'秒':'')):('1手 '+secLabel(S.moveSec));
+  /* 下の一覧：いまの人の数字だけ動かす */
+  var el=$('plt'+S.cur);
+  if(el)el.textContent=S.mode==='bank'?fmt(r):fmtUsed(S.used[S.cur]+turnNow());
+  if(S.running){
+    if(!warned&&r<=10000&&r>0){warned=true;beep(660,.15);beep(660,.15,.25);}
+    if(!expired&&r<=0){expired=true;beep(330,.35);beep(330,.35,.45);beep(220,.8,.9);var p=$('pl'+S.cur);if(p&&S.mode==='bank')p.classList.add('out');}
+  }
+}
+setInterval(function(){tick();if(S.running&&(Date.now()%10000)<250)save();},200);
+
+/* ---------- 起動 ---------- */
+renderSetup();
+if(S.live&&S.running){resume();} /* 開いたまま閉じたときは、時計は進んだものとして続ける */
+</script>
+</body>
+</html>
