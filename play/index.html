@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1524">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<title>ボードゲーム置き場</title>
+<!--
+  入れ物のページ（2026-12-23）。
+  ホーム画面に置いたハブ（yui-games.github.io）から、別の住所（…workers.dev）のゲームを開くと、
+  iPhone が「アプリの外のページ」として × と Safari のマークの帯をつける。
+  それを避けるため、ハブと同じ住所のこのページの中に、ゲームをはめこんで表示する。
+  使い方： play/?g=hako のように、下の GAMES にある名前を g= で渡す。
+  GAMES に無い名前はハブへ戻す（外のページを勝手に開かせないため、行き先はここに書いたものだけ）。
+-->
+<style>
+html,body{margin:0;height:100%;background:#0d1524;overflow:hidden}
+iframe{position:fixed;left:0;top:0;width:100%;height:100%;border:0;display:block}
+</style>
+</head>
+<body>
+<iframe id="f" title="ゲーム" allow="clipboard-write; web-share; autoplay; fullscreen; screen-wake-lock"></iframe>
+<script>
+'use strict';
+var HUB='https://yui-games.github.io/ponzi/';
+var GAMES={
+  'citychase':      {u:'https://citychase-server.yui-games.workers.dev/online.html', t:'シティチェイス オンライン', c:'#0a0f1e'},
+  'citychase-solo': {u:'https://citychase-server.yui-games.workers.dev/solo.html',   t:'シティチェイス ソロ',       c:'#0a0f1e'},
+  'hako':           {u:'https://hako-jinro.yui-games.workers.dev/',                  t:'ハコのなか人狼',            c:'#1b1433'},
+  'libe':           {u:'https://libe-jinro.yui-games.workers.dev/',                  t:'リベ人狼',                  c:'#10231c'}
+};
+(function(){
+  var q=new URLSearchParams(location.search), g=GAMES[q.get('g')||''];
+  if(!g){ location.replace(HUB); return; }
+  document.title=g.t;
+  document.body.style.background=g.c; document.documentElement.style.background=g.c;
+  var m=document.querySelector('meta[name=theme-color]'); if(m) m.content=g.c;
+  var f=document.getElementById('f'), u=g.u, room=(q.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(room) u+=(u.indexOf('?')<0?'?':'&')+'room='+room;
+  /* ゲームの中の「ゲーム一覧へ」を押すと、枠の中がハブ（＝このページと同じ住所）になる。
+     同じ住所のときだけ中の住所が読めるので、それを合図に、枠ごとハブへ戻す */
+  f.addEventListener('load',function(){
+    var h=null; try{ h=f.contentWindow.location.href; }catch(e){ return; }
+    if(h&&h!=='about:blank') location.href=HUB;
+  });
+  f.src=u;
+})();
+</script>
+</body>
+</html>
