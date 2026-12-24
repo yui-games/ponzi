@@ -31,7 +31,9 @@ var GAMES={
   'citychase':      {u:'https://citychase-server.yui-games.workers.dev/online.html', t:'シティチェイス オンライン', c:'#0a0f1e'},
   'citychase-solo': {u:'https://citychase-server.yui-games.workers.dev/solo.html',   t:'シティチェイス ソロ',       c:'#0a0f1e'},
   'hako':           {u:'https://hako-jinro.yui-games.workers.dev/',                  t:'ハコのなか人狼',            c:'#1b1433'},
-  'libe':           {u:'https://libe-jinro.yui-games.workers.dev/',                  t:'リベ人狼',                  c:'#10231c'}
+  'libe':           {u:'https://libe-jinro.yui-games.workers.dev/',                  t:'リベ人狼',                  c:'#10231c'},
+  'trio':           {u:'https://trio.yui-games.workers.dev/',                        t:'トリオ',                    c:'#14233f'},
+  'trio-solo':      {u:'https://trio.yui-games.workers.dev/?solo=1',                 t:'トリオ ひとり用',           c:'#14233f'}
 };
 (function(){
   var q=new URLSearchParams(location.search), g=GAMES[q.get('g')||''];
